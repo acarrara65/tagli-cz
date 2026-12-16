@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tagli CZ">
+<meta name="theme-color" content="#f6efe1">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<title>Tagli di manzo CZ → IT</title>
+<style>
+  :root {
+    --bg: #f6efe1; --paper: #fbf6ec; --ink: #2b2420; --muted: #7a6c5d;
+    --line: #d9ccb5; --red: #d0021b; --accent: #8a3b12;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  main { max-width: 900px; margin: 0 auto; padding: 10px 12px 40px; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-size: 20px; margin: 6px 2px 10px; letter-spacing: .5px; }
+  h1 small { display: block; font-family: inherit; font-size: 13px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+  .search { display: flex; gap: 8px; align-items: center; }
+  .search input { flex: 1; min-width: 0; font-size: 18px; padding: 12px 12px; border-radius: 10px;
+    border: 1.5px solid var(--line); background: #fff; color: var(--ink); outline: none; }
+  .search input:focus { border-color: var(--accent); }
+  .btn { flex: none; width: 48px; height: 48px; border-radius: 10px; border: 1.5px solid var(--line);
+    background: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; color: var(--ink); }
+  .btn svg { width: 24px; height: 24px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.listening { background: var(--red); border-color: var(--red); color: #fff; animation: pulse 1s infinite; }
+  .status { font-size: 13px; color: var(--muted); margin: 8px 2px 0; min-height: 18px; }
+  .status b { color: var(--ink); }
+  .ocr { display: none; margin-top: 8px; gap: 10px; align-items: flex-start; }
+  .ocr.show { display: flex; }
+  .ocr img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+  .ocr details { font-size: 12px; color: var(--muted); flex: 1; min-width: 0; }
+  .ocr pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 140px; overflow: auto; margin: 6px 0 0; }
+  .progress { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 8px; display: none; }
+  .progress.show { display: block; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+
+  .cow { padding: 6px; }
+  .cow svg { display: block; width: 100%; height: auto; touch-action: manipulation; }
+  .lbl text { font-family: "Avenir Next Condensed", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif;
+    font-weight: 700; font-size: 25px; fill: #2b2420; text-anchor: middle; dominant-baseline: middle;
+    paint-order: stroke; stroke: rgba(251,246,236,.85); stroke-width: 5px; stroke-linejoin: round; transition: font-size .2s, fill .2s; }
+  .lbl text.sub { font-weight: 500; font-size: 19px; }
+  .lbl { cursor: pointer; transition: opacity .25s; }
+  svg.has-sel .lbl { opacity: .45; }
+  svg.has-sel .lbl.on { opacity: 1; }
+  .lbl { transform-box: fill-box; transform-origin: center; transition: opacity .25s, transform .25s; }
+  .lbl.on { transform: scale(1.35); }
+  .lbl.on text { fill: var(--red); font-weight: 900; stroke: #fff; stroke-width: 7px; }
+  .area { fill: transparent; stroke: none; cursor: pointer; }
+  .area.on { fill: rgba(208,2,27,.38); stroke: var(--red); stroke-width: 4; stroke-linejoin: round; animation: glow 1.4s ease-in-out infinite; }
+  .tail { fill: none; stroke: transparent; stroke-width: 26; stroke-linecap: round; cursor: pointer; }
+  .tail.on { stroke: rgba(208,2,27,.6); animation: glow 1.4s ease-in-out infinite; }
+  @keyframes glow { 50% { opacity: .55; } }
+  @keyframes pulse { 50% { opacity: .7; } }
+  .hint { font-size: 12px; color: var(--muted); text-align: center; margin: 4px 0 0; }
+
+  .results h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 2px 2px 10px; }
+  .card { border-top: 1px solid var(--line); padding: 12px 2px 6px; }
+  .card:first-of-type { border-top: 0; padding-top: 0; }
+  .card .it { font-family: Georgia, serif; font-size: 24px; font-weight: 700; color: var(--red); }
+  .card .cz { font-size: 15px; color: var(--muted); margin-top: 2px; }
+  .card ul { margin: 10px 0 6px; padding-left: 20px; font-size: 16px; line-height: 1.45; }
+  .card .note { font-size: 14px; color: #5a4c40; background: #f3e9d6; border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
+  .empty { color: var(--muted); font-size: 15px; line-height: 1.45; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { font-size: 14px; padding: 6px 10px; border-radius: 16px; border: 1px solid var(--line); background: #fff; cursor: pointer; color: var(--ink); }
+  footer { font-size: 11px; color: var(--muted); text-align: center; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tagli di manzo <small>Scrivi o detta il nome ceco, oppure fotografa la confezione</small></h1>
+
+  <!-- 1. Input -->
+  <section>
+    <form class="search" id="form" autocomplete="off">
+      <input id="q" type="search" inputmode="search" placeholder="es. svickova, kyta, hrudi…" enterkeyhint="search" autocapitalize="off" spellcheck="false">
+      <button type="button" class="btn" id="mic" title="Detta in ceco" aria-label="Detta in ceco">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <label class="btn primary" for="photo" title="Fotografa la confezione" aria-label="Fotografa la confezione">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      </label>
+      <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+    </form>
+    <div class="progress" id="prog"><i></i></div>
+    <div class="status" id="status"></div>
+    <div class="ocr" id="ocr"><img id="thumb" alt=""><details><summary>Testo letto dalla foto</summary><pre id="ocrtext"></pre></details></div>
+  </section>
+
+  <!-- 2. Infografica -->
+  <section class="cow">
+    <svg id="cow" viewBox="0 0 1210 720" role="img" aria-label="Tagli del manzo italiani">
+      <image href="cow.jpg" x="0" y="0" width="1210" height="720"/>
+      <g id="areas"></g>
+      <g id="labels"></g>
+    </svg>
+    <p class="hint">Tocca un taglio sul disegno per vederne gli usi</p>
+  </section>
+
+  <!-- 3. Usi culinari -->
+  <section class="results" id="results"></section>
+
+  <footer>Nomi e corrispondenze sono indicativi: i tagli cechi e italiani non coincidono sempre al 100%.</footer>
+</main>
+
+<script src="data.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = $('cow'), areasG = $('areas'), labelsG = $('labels');
+  const byId = Object.fromEntries(CUTS.map(c => [c.id, c]));
+
+  // ---------- Disegno: aree evidenziabili ed etichette vettoriali ----------
+  const el = (tag, attrs, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    parent && parent.appendChild(e);
+    return e;
+  };
+  for (const c of CUTS) {
+    if (c.path) el('path', { d: c.path, class: 'area', 'data-id': c.id }, areasG);
+    if (c.stroke) el('path', { d: c.stroke, class: 'tail', 'data-id': c.id }, areasG);
+    const g = el('g', { class: 'lbl', 'data-id': c.id }, labelsG);
+    const L = c.label, lh = 27;
+    const n = L.lines.length + (L.sub ? 1 : 0);
+    let y = L.y - (n - 1) * lh / 2;
+    for (const line of L.lines) { const t = el('text', { x: L.x, y }, g); t.textContent = line; y += lh; }
+    if (L.sub) { const t = el('text', { x: L.x, y: y - 3, class: 'sub' }, g); t.textContent = L.sub; }
+  }
+  svg.addEventListener('click', e => {
+    const t = e.target.closest('[data-id]');
+    if (!t) return;
+    const id = t.getAttribute('data-id');
+    $('q').value = byId[id].cz.split(/[(/]/)[0].trim();
+    show({ ids: [id], specials: [] }, 'tap');
+  });
+
+  // ---------- Normalizzazione e ricerca ----------
+  const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const STOP = new Set(STOPWORDS.map(norm));
+
+  // tutte le voci di ricerca, dalla più lunga (più specifica) alla più corta
+  const ENTRIES = [];
+  CUTS.forEach(c => [...c.alias, norm(c.cz.split('(')[0]), norm(c.it)].forEach(a => ENTRIES.push({ a: norm(a), ids: [c.id] })));
+  SPECIAL.forEach((s, i) => s.alias.forEach(a => ENTRIES.push({ a: norm(a), special: i, ids: s.ids })));
+  const merged = new Map();
+  for (const e of ENTRIES) {
+    if (!e.a) continue;
+    const key = e.a + '|' + (e.special ?? '');
+    if (!merged.has(key)) merged.set(key, { a: e.a, special: e.special, ids: [] });
+    const m = merged.get(key); e.ids.forEach(i => m.ids.includes(i) || m.ids.push(i));
+  }
+  const UNIQUE = [...merged.values()]
+    .sort((x, y) => y.a.length - x.a.length);
+
+  function lev(a, b) {
+    if (Math.abs(a.length - b.length) > 2) return 9;
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  const tol = len => len >= 8 ? 2 : len >= 4 ? 1 : 0;
+
+  function search(text, fromPhoto) {
+    let hay = ' ' + norm(text) + ' ';
+    const ids = new Set(), specials = new Set();
+    const hitIds = new Set();
+    const add = e => { e.ids.forEach(i => ids.add(i)); if (e.special !== undefined) specials.add(e.special); else e.ids.forEach(i => hitIds.add(i)); };
+    // 1) corrispondenze esatte, la più specifica vince (es. "predni klizka" prima di "klizka")
+    for (const e of UNIQUE) {
+      const k = ' ' + e.a + ' ';
+      if (hay.includes(k)) { add(e); e.hit = true; hay = hay.split(k).join(' ' + '#'.repeat(e.a.length) + ' '); }
+    }
+    // una voce generica (es. "steak") conta solo se non c'è un taglio preciso
+    const specific = UNIQUE.some(e => e.special === undefined && e.hit);
+    UNIQUE.forEach(e => delete e.hit);
+    if (specific) for (const si of [...specials]) if (SPECIAL[si].generic) {
+      specials.delete(si);
+      ids.clear(); hitIds.forEach(i => ids.add(i));
+    }
+    if (ids.size) return { ids: [...ids], specials: [...specials], exact: true };
+    // 2) tolleranza su errori di battitura/lettura
+    const toks = norm(text).split(' ').filter(t => t.length > 2 && !STOP.has(t));
+    let best = null;
+    for (const e of UNIQUE) {
+      const at = e.a.split(' ');
+      for (let i = 0; i + at.length <= toks.length; i++) {
+        const win = toks.slice(i, i + at.length).join(' ');
+        const d = lev(win, e.a);
+        const ok = d <= tol(e.a.length) && e.a.length >= 4;
+        // prefisso (digitazione incompleta), solo per input scritto
+        const pre = !fromPhoto && toks.length === 1 && win.length >= 4 && e.a.startsWith(win);
+        if (ok || pre) {
+          const score = (ok ? d : 1.5) - e.a.length / 100;
+          if (!best || score < best.score) best = { e, score };
+        }
+      }
+    }
+    if (best) { add(best.e); return { ids: [...ids], specials: [...specials], exact: false }; }
+    return { ids: [], specials: [] };
+  }
+
+  // ---------- Visualizzazione ----------
+  function show(res, source) {
+    const on = new Set(res.ids);
+    svg.classList.toggle('has-sel', on.size > 0);
+    svg.querySelectorAll('[data-id]').forEach(n => n.classList.toggle('on', on.has(n.getAttribute('data-id'))));
+    const out = $('results');
+    if (!on.size) {
+      out.innerHTML = source === 'none' ? intro() :
+        `<h2>Usi in cucina</h2><p class="empty">Nessun taglio riconosciuto. Prova un altro nome o scegli dall’elenco:</p>${chips()}`;
+      return;
+    }
+    let html = '<h2>Usi in cucina</h2>';
+    for (const si of res.specials) {
+      const s = SPECIAL[si];
+      html += card(s.title, 'Può provenire da: ' + s.ids.map(i => byId[i].it).join(', '), s.uses, s.note);
+    }
+    if (!res.specials.length) for (const id of res.ids) {
+      const c = byId[id];
+      html += card(c.it, 'Ceco: ' + c.cz, c.uses, c.note);
+    }
+    if (res.exact === false) html += `<p class="empty" style="font-size:13px;margin:8px 2px 0">Corrispondenza approssimativa: controlla che il nome sia giusto.</p>`;
+    out.innerHTML = html;
+  }
+  const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const card = (it, cz, uses, note) => `<div class="card"><div class="it">${esc(it)}</div><div class="cz">${esc(cz)}</div>
+    <ul>${uses.map(u => `<li>${esc(u)}</li>`).join('')}</ul>${note ? `<div class="note">${esc(note)}</div>` : ''}</div>`;
+  const chips = () => `<div class="chips">${CUTS.map(c => `<button class="chip" data-chip="${c.id}">${esc(c.cz.split(' (')[0])}</button>`).join('')}</div>`;
+  const intro = () => `<h2>Usi in cucina</h2><p class="empty">Qui compariranno gli usi tipici del taglio cercato. Nomi cechi più comuni:</p>${chips()}`;
+  $('results').addEventListener('click', e => {
+    const b = e.target.closest('[data-chip]'); if (!b) return;
+    const id = b.getAttribute('data-chip');
+    $('q').value = b.textContent;
+    show({ ids: [id], specials: [] }, 'tap');
+    svg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  const status = h => { $('status').innerHTML = h; };
+  function run(text, fromPhoto) {
+    const res = search(text, fromPhoto);
+    show(res, text.trim() ? 'query' : 'none');
+    if (!text.trim()) status('');
+    else if (res.ids.length) status(`Trovato: <b>${esc(res.specials.length ? SPECIAL[res.specials[0]].title : res.ids.map(i => byId[i].it).join(' · '))}</b>`);
+    else status(fromPhoto ? 'Non ho trovato un nome di taglio nella foto. Prova a scriverlo.' : 'Nessuna corrispondenza.');
+    return res;
+  }
+
+  let timer;
+  $('q').addEventListener('input', e => { clearTimeout(timer); timer = setTimeout(() => run(e.target.value), 250); });
+  $('form').addEventListener('submit', e => { e.preventDefault(); $('q').blur(); run($('q').value); });
+
+  // ---------- Dettatura ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const mic = $('mic');
+  if (!SR) {
+    mic.addEventListener('click', () => { $('q').focus(); status('Usa il microfono della tastiera per dettare (lingua ceca).'); });
+  } else {
+    let rec = null;
+    mic.addEventListener('click', () => {
+      if (rec) { rec.stop(); return; }
+      rec = new SR(); rec.lang = 'cs-CZ'; rec.interimResults = true; rec.maxAlternatives = 3;
+      mic.classList.add('listening'); status('Ti ascolto… pronuncia il nome in ceco');
+      rec.onresult = ev => {
+        const r = ev.results[ev.results.length - 1];
+        $('q').value = r[0].transcript;
+        if (r.isFinal) {
+          let res = run(r[0].transcript);
+          for (let i = 1; !res.ids.length && i < r.length; i++) res = run(r[i].transcript);
+        }
+      };
+      rec.onerror = ev => status(ev.error === 'not-allowed' ? 'Permesso microfono negato. Puoi usare il microfono della tastiera.' : 'Dettatura non riuscita, riprova.');
+      rec.onend = () => { mic.classList.remove('listening'); rec = null; };
+      try { rec.start(); } catch (_) { mic.classList.remove('listening'); rec = null; }
+    });
+  }
+
+  // ---------- Foto + lettura del testo (sul telefono, con Tesseract) ----------
+  let workerP = null;
+  const prog = $('prog'), bar = prog.querySelector('i');
+  function loadScript(src) {
+    return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+  }
+  async function getWorker() {
+    if (!workerP) workerP = (async () => {
+      if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+      return Tesseract.createWorker('ces', 1, {
+        logger: m => { if (m.progress != null) bar.style.width = Math.round(m.progress * 100) + '%';
+          if (m.status === 'loading language traineddata') status('Scarico il dizionario ceco (solo la prima volta)…'); }
+      });
+    })().catch(e => { workerP = null; throw e; });
+    return workerP;
+  }
+  function prepare(file) {
+    return new Promise((ok, ko) => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 2000, s = Math.min(1, max / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+        const ctx = cv.getContext('2d');
+        ctx.filter = 'grayscale(1) contrast(1.4)';
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(img.src);
+        ok(cv);
+      };
+      img.onerror = ko;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  $('photo').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    $('thumb').src = URL.createObjectURL(f);
+    $('ocr').classList.add('show'); $('ocrtext').textContent = '';
+    prog.classList.add('show'); bar.style.width = '0';
+    status('Leggo l’etichetta…');
+    try {
+      const [w, cv] = await Promise.all([getWorker(), prepare(f)]);
+      status('Leggo l’etichetta…');
+      const { data } = await w.recognize(cv);
+      const text = data.text || '';
+      $('ocrtext').textContent = text.trim() || '(nessun testo)';
+      const res = run(text, true);
+      if (res.ids.length) {
+        const c = res.specials.length ? SPECIAL[res.specials[0]].title : byId[res.ids[0]].cz;
+        $('q').value = c.split(' (')[0];
+      }
+    } catch (err) {
+      console.error(err);
+      status('Non riesco a leggere la foto (serve internet la prima volta). Scrivi il nome a mano.');
+    } finally { prog.classList.remove('show'); }
+  });
+
+  show({ ids: [], specials: [] }, 'none');
+  window.__search = search; // per i test
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+})();
+</script>
+</body>
+</html>
