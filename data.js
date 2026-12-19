@@ -169,9 +169,13 @@ const HIND = ['lombata', 'filetto', 'scamone', 'fesa', 'noce', 'girello', 'geret
 window.SPECIAL = [
   // --- quarti e tagli generici ---
   { alias: ['predni', 'hovezi predni', 'predni maso', 'predni hovezi', 'predni ctvrt'], ids: FRONT,
-    it: 'Manzo, quarto anteriore', cz: 'Hovězí přední',
+    it: 'Manzo, quarto anteriore', cz: 'Hovězí přední (bez kosti = senza osso)',
     uses: ['Brodo e bollito', 'Gulasch e spezzatino', 'Brasato', 'Macinato'],
     note: 'Carne della parte davanti (collo, spalla, petto, costine): economica, da cotture lunghe. Con osso è ideale per il brodo.' },
+  { alias: ['predni s kosti', 'hovezi predni s kosti', 'predni maso s kosti', 'hovezi predni maso s kosti'], ids: ['biancostato', 'punta'],
+    it: 'Manzo, quarto anteriore con osso (di solito biancostato / punta di petto)', cz: 'Hovězí přední s kostí',
+    uses: ['Brodo e bollito', 'Brasato lento', 'Gulasch e ragù', 'Salse ceche (omáčky)'],
+    note: 'L’etichetta ceca dice solo "parte anteriore con osso": di solito sono pezzi di costine (biancostato) e petto, a volte di collo o spalla. L’osso dà collagene: ottimo per brodo e cotture lunghe.' },
   { alias: ['zadni', 'hovezi zadni', 'zadni maso', 'zadni hovezi', 'zadni ctvrt'], ids: HIND,
     it: 'Manzo, quarto posteriore', cz: 'Hovězí zadní',
     uses: ['Arrosto', 'Fettine e scaloppine', 'Brasato', 'Svíčková na smetaně'],

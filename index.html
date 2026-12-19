@@ -191,14 +191,18 @@
     const mods = [];
     for (const m of MODS) if (m.a.some(a => n.includes(' ' + a + ' ')) && !mods.includes(m.it)) mods.push(m.it);
     let hay = n;
-    for (const a of STRIP) hay = hay.split(' ' + a + ' ').join(' # ');
     const cuts = new Set(), subs = new Set();
     const add = e => e.special !== undefined ? subs.add(e.special) : e.ids.forEach(i => cuts.add(i));
-    // 1) corrispondenze esatte, la più specifica vince (es. "predni klizka" prima di "predni")
-    for (const e of UNIQUE) {
+    const pass = list => { for (const e of list) {
       const k = ' ' + e.a + ' ';
       if (hay.includes(k)) { add(e); hay = hay.split(k).join(' ' + '#'.repeat(e.a.length) + ' '); }
-    }
+    } };
+    // 1) prima le voci che contengono "s kosti"/"bez kosti" (es. "predni s kosti", "klizka s kosti")
+    const withBone = e => STRIP.some(a => (' ' + e.a + ' ').includes(' ' + a + ' '));
+    pass(UNIQUE.filter(withBone));
+    // 2) poi tolgo "con/senza osso" e cerco il resto; la voce più specifica vince
+    for (const a of STRIP) hay = hay.split(' ' + a + ' ').join(' # ');
+    pass(UNIQUE.filter(e => !withBone(e)));
     let exact = true;
     if (!cuts.size && !subs.size) {
       // 2) tolleranza su errori di battitura/lettura
@@ -218,7 +222,11 @@
           }
         }
       }
-      if (best) add(best.e);
+      if (best) {
+        // es. "prendi s kosti" -> "predni" + con osso -> voce "predni s kosti" se esiste
+        const bone = mods.includes('con osso') && UNIQUE.find(e => e.a === best.e.a + ' s kosti');
+        add(bone || best.e);
+      }
     }
     // una voce generica (es. "steak", "vepřové") conta solo se non c'è niente di più preciso
     const specific = cuts.size > 0 || [...subs].some(i => !SPECIAL[i].generic);
