@@ -55,6 +55,7 @@
   svg.has-sel .lbl.on { opacity: 1; }
   .lbl { transform-box: fill-box; transform-origin: center; transition: opacity .25s, transform .25s; }
   .lbl.on { transform: scale(1.35); }
+  svg.multi .lbl.on { transform: none; }
   .lbl.on text { fill: var(--red); font-weight: 900; stroke: #fff; stroke-width: 7px; }
   .area { fill: transparent; stroke: none; cursor: pointer; }
   .area.on { fill: rgba(208,2,27,.38); stroke: var(--red); stroke-width: 4; stroke-linejoin: round; animation: glow 1.4s ease-in-out infinite; }
@@ -139,18 +140,24 @@
     for (const line of L.lines) { const t = el('text', { x: L.x, y }, g); t.textContent = line; y += lh; }
     if (L.sub) { const t = el('text', { x: L.x, y: y - 3, class: 'sub' }, g); t.textContent = L.sub; }
   }
+  for (const k in EXTRA_AREAS) el('path', { d: EXTRA_AREAS[k], class: 'area', 'data-id': k }, areasG);
   svg.addEventListener('click', e => {
     const t = e.target.closest('[data-id]');
     if (!t) return;
     const id = t.getAttribute('data-id');
+    if (!byId[id]) return;
     $('q').value = byId[id].cz.split(/[(/]/)[0].trim();
-    show({ ids: [id], specials: [] }, 'tap');
+    show(tapResult(id), 'tap');
   });
+  const tapResult = id => ({ ids: [id], cuts: [id], subs: [], mods: [], exact: true });
 
   // ---------- Normalizzazione e ricerca ----------
-  const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const STOP = new Set(STOPWORDS.map(norm));
+  const MODS = MODIFIERS.map(m => ({ a: m.a.map(norm), it: m.it }));
+  // dettagli che non sono nomi di taglio: vanno tolti prima della ricerca
+  const STRIP = ['s kosti', 'bez kosti', 'vykostene', 'vykostena'];
 
   // tutte le voci di ricerca, dalla più lunga (più specifica) alla più corta
   const ENTRIES = [];
@@ -163,100 +170,121 @@
     if (!merged.has(key)) merged.set(key, { a: e.a, special: e.special, ids: [] });
     const m = merged.get(key); e.ids.forEach(i => m.ids.includes(i) || m.ids.push(i));
   }
-  const UNIQUE = [...merged.values()]
-    .sort((x, y) => y.a.length - x.a.length);
+  const UNIQUE = [...merged.values()].sort((x, y) => y.a.length - x.a.length);
 
   function lev(a, b) {
     if (Math.abs(a.length - b.length) > 2) return 9;
     const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
     for (let j = 1; j <= b.length; j++) d[0][j] = j;
     for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    {
       d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+      // lettere scambiate (es. "prendi" invece di "predni") contano come un solo errore
+      if (i > 1 && j > 1 && a[i-1] === b[j-2] && a[i-2] === b[j-1]) d[i][j] = Math.min(d[i][j], d[i-2][j-2] + 1);
+    }
     return d[a.length][b.length];
   }
   const tol = len => len >= 8 ? 2 : len >= 4 ? 1 : 0;
 
   function search(text, fromPhoto) {
-    let hay = ' ' + norm(text) + ' ';
-    const ids = new Set(), specials = new Set();
-    const hitIds = new Set();
-    const add = e => { e.ids.forEach(i => ids.add(i)); if (e.special !== undefined) specials.add(e.special); else e.ids.forEach(i => hitIds.add(i)); };
-    // 1) corrispondenze esatte, la più specifica vince (es. "predni klizka" prima di "klizka")
+    const n = ' ' + norm(text) + ' ';
+    const mods = [];
+    for (const m of MODS) if (m.a.some(a => n.includes(' ' + a + ' ')) && !mods.includes(m.it)) mods.push(m.it);
+    let hay = n;
+    for (const a of STRIP) hay = hay.split(' ' + a + ' ').join(' # ');
+    const cuts = new Set(), subs = new Set();
+    const add = e => e.special !== undefined ? subs.add(e.special) : e.ids.forEach(i => cuts.add(i));
+    // 1) corrispondenze esatte, la più specifica vince (es. "predni klizka" prima di "predni")
     for (const e of UNIQUE) {
       const k = ' ' + e.a + ' ';
-      if (hay.includes(k)) { add(e); e.hit = true; hay = hay.split(k).join(' ' + '#'.repeat(e.a.length) + ' '); }
+      if (hay.includes(k)) { add(e); hay = hay.split(k).join(' ' + '#'.repeat(e.a.length) + ' '); }
     }
-    // una voce generica (es. "steak") conta solo se non c'è un taglio preciso
-    const specific = UNIQUE.some(e => e.special === undefined && e.hit);
-    UNIQUE.forEach(e => delete e.hit);
-    if (specific) for (const si of [...specials]) if (SPECIAL[si].generic) {
-      specials.delete(si);
-      ids.clear(); hitIds.forEach(i => ids.add(i));
-    }
-    if (ids.size) return { ids: [...ids], specials: [...specials], exact: true };
-    // 2) tolleranza su errori di battitura/lettura
-    const toks = norm(text).split(' ').filter(t => t.length > 2 && !STOP.has(t));
-    let best = null;
-    for (const e of UNIQUE) {
-      const at = e.a.split(' ');
-      for (let i = 0; i + at.length <= toks.length; i++) {
-        const win = toks.slice(i, i + at.length).join(' ');
-        const d = lev(win, e.a);
-        const ok = d <= tol(e.a.length) && e.a.length >= 4;
-        // prefisso (digitazione incompleta), solo per input scritto
-        const pre = !fromPhoto && toks.length === 1 && win.length >= 4 && e.a.startsWith(win);
-        if (ok || pre) {
-          const score = (ok ? d : 1.5) - e.a.length / 100;
-          if (!best || score < best.score) best = { e, score };
+    let exact = true;
+    if (!cuts.size && !subs.size) {
+      // 2) tolleranza su errori di battitura/lettura
+      exact = false;
+      const toks = norm(text).split(' ').filter(t => t.length > 2 && !STOP.has(t));
+      let best = null;
+      for (const e of UNIQUE) {
+        const at = e.a.split(' ');
+        for (let i = 0; i + at.length <= toks.length; i++) {
+          const win = toks.slice(i, i + at.length).join(' ');
+          const d = lev(win, e.a);
+          const ok = d <= tol(e.a.length) && e.a.length >= 4;
+          const pre = !fromPhoto && toks.length === 1 && win.length >= 4 && e.a.startsWith(win);
+          if (ok || pre) {
+            const score = (ok ? d : 1.5) - e.a.length / 100;
+            if (!best || score < best.score) best = { e, score };
+          }
         }
       }
+      if (best) add(best.e);
     }
-    if (best) { add(best.e); return { ids: [...ids], specials: [...specials], exact: false }; }
-    return { ids: [], specials: [] };
+    // una voce generica (es. "steak", "vepřové") conta solo se non c'è niente di più preciso
+    const specific = cuts.size > 0 || [...subs].some(i => !SPECIAL[i].generic);
+    if (specific) for (const i of [...subs]) if (SPECIAL[i].generic) subs.delete(i);
+    // un taglio già coperto da un sottotipo non si ripete
+    const subIds = new Set([...subs].flatMap(i => SPECIAL[i].ids));
+    const cutList = [...cuts].filter(c => !subIds.has(c) || subs.size === 0);
+    const ids = [...new Set([...subIds, ...cuts])];
+    return { ids, cuts: cutList, subs: [...subs], mods, exact, found: cuts.size + subs.size > 0 };
   }
 
   // ---------- Visualizzazione ----------
+  const withMods = (it, mods) => {
+    if (mods.includes('di vitello')) { it = it.replace(/di manzo/g, 'di vitello').replace(/^Manzo/, 'Vitello'); }
+    return mods.length ? `${it}, ${mods.filter(m => !it.toLowerCase().includes(m)).join(', ')}`.replace(/, $/, '') : it;
+  };
   function show(res, source) {
     const on = new Set(res.ids);
     svg.classList.toggle('has-sel', on.size > 0);
+    svg.classList.toggle('multi', on.size > 2);
     svg.querySelectorAll('[data-id]').forEach(n => n.classList.toggle('on', on.has(n.getAttribute('data-id'))));
     const out = $('results');
-    if (!on.size) {
-      out.innerHTML = source === 'none' ? intro() :
-        `<h2>Usi in cucina</h2><p class="empty">Nessun taglio riconosciuto. Prova un altro nome o scegli dall’elenco:</p>${chips()}`;
+    if (!res.found) {
+      if (source === 'none') { out.innerHTML = intro(); return; }
+      out.innerHTML = `<h2>Usi in cucina</h2>` + (res.mods.length
+        ? `<p class="empty">Ho capito solo: <b>${esc(res.mods.join(', '))}</b>. Manca il nome del taglio: prova ad aggiungerlo o fotografa l’etichetta.</p>${chips()}`
+        : `<p class="empty">Nessun taglio riconosciuto. Prova un altro nome o scegli dall’elenco:</p>${chips()}`);
       return;
     }
     let html = '<h2>Usi in cucina</h2>';
-    for (const si of res.specials) {
+    for (const si of res.subs) {
       const s = SPECIAL[si];
-      html += card(s.title, 'Può provenire da: ' + s.ids.map(i => byId[i].it).join(', '), s.uses, s.note);
+      const zone = s.ids.filter(i => byId[i]).map(i => byId[i].it);
+      const where = s.animal ? `Non è manzo (${s.animal}): non compare sul disegno`
+        : zone.length ? 'Zona sul disegno (indicativa): ' + zone.join(', ')
+        : s.ids.includes('testa') ? 'Zona sul disegno: testa' : '';
+      html += card(withMods(s.it, res.mods), 'Ceco: ' + s.cz, where, s.uses, s.note);
     }
-    if (!res.specials.length) for (const id of res.ids) {
+    for (const id of res.cuts) {
       const c = byId[id];
-      html += card(c.it, 'Ceco: ' + c.cz, c.uses, c.note);
+      html += card(withMods(c.it, res.mods), 'Ceco: ' + c.cz, '', c.uses, c.note);
     }
-    if (res.exact === false) html += `<p class="empty" style="font-size:13px;margin:8px 2px 0">Corrispondenza approssimativa: controlla che il nome sia giusto.</p>`;
+    if (!res.exact) html += `<p class="empty" style="font-size:13px;margin:8px 2px 0">Corrispondenza approssimativa: controlla che il nome sia giusto.</p>`;
     out.innerHTML = html;
   }
   const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-  const card = (it, cz, uses, note) => `<div class="card"><div class="it">${esc(it)}</div><div class="cz">${esc(cz)}</div>
-    <ul>${uses.map(u => `<li>${esc(u)}</li>`).join('')}</ul>${note ? `<div class="note">${esc(note)}</div>` : ''}</div>`;
+  const card = (it, cz, where, uses, note) => `<div class="card"><div class="it">${esc(it)}</div><div class="cz">${esc(cz)}</div>
+    ${where ? `<div class="cz">${esc(where)}</div>` : ''}
+    ${uses.length ? `<ul>${uses.map(u => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}${note ? `<div class="note">${esc(note)}</div>` : ''}</div>`;
   const chips = () => `<div class="chips">${CUTS.map(c => `<button class="chip" data-chip="${c.id}">${esc(c.cz.split(' (')[0])}</button>`).join('')}</div>`;
   const intro = () => `<h2>Usi in cucina</h2><p class="empty">Qui compariranno gli usi tipici del taglio cercato. Nomi cechi più comuni:</p>${chips()}`;
   $('results').addEventListener('click', e => {
     const b = e.target.closest('[data-chip]'); if (!b) return;
     const id = b.getAttribute('data-chip');
     $('q').value = b.textContent;
-    show({ ids: [id], specials: [] }, 'tap');
+    show(tapResult(id), 'tap');
     svg.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   const status = h => { $('status').innerHTML = h; };
+  const title = res => [...res.subs.map(i => withMods(SPECIAL[i].it, res.mods)), ...res.cuts.map(i => withMods(byId[i].it, res.mods))].join(' · ');
   function run(text, fromPhoto) {
     const res = search(text, fromPhoto);
     show(res, text.trim() ? 'query' : 'none');
     if (!text.trim()) status('');
-    else if (res.ids.length) status(`Trovato: <b>${esc(res.specials.length ? SPECIAL[res.specials[0]].title : res.ids.map(i => byId[i].it).join(' · '))}</b>`);
+    else if (res.found) status(`Trovato: <b>${esc(title(res))}</b>`);
     else status(fromPhoto ? 'Non ho trovato un nome di taglio nella foto. Prova a scriverlo.' : 'Nessuna corrispondenza.');
     return res;
   }
@@ -281,7 +309,7 @@
         $('q').value = r[0].transcript;
         if (r.isFinal) {
           let res = run(r[0].transcript);
-          for (let i = 1; !res.ids.length && i < r.length; i++) res = run(r[i].transcript);
+          for (let i = 1; !res.found && i < r.length; i++) res = run(r[i].transcript);
         }
       };
       rec.onerror = ev => status(ev.error === 'not-allowed' ? 'Permesso microfono negato. Puoi usare il microfono della tastiera.' : 'Dettatura non riuscita, riprova.');
@@ -337,8 +365,8 @@
       const text = data.text || '';
       $('ocrtext').textContent = text.trim() || '(nessun testo)';
       const res = run(text, true);
-      if (res.ids.length) {
-        const c = res.specials.length ? SPECIAL[res.specials[0]].title : byId[res.ids[0]].cz;
+      if (res.found) {
+        const c = res.subs.length ? SPECIAL[res.subs[0]].cz : byId[res.cuts[0]].cz;
         $('q').value = c.split(' (')[0];
       }
     } catch (err) {
@@ -347,7 +375,7 @@
     } finally { prog.classList.remove('show'); }
   });
 
-  show({ ids: [], specials: [] }, 'none');
+  show({ ids: [], cuts: [], subs: [], mods: [], found: false }, 'none');
   window.__search = search; // per i test
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
