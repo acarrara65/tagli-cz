@@ -231,7 +231,7 @@ window.SPECIAL = [
   { alias: ['nizky rostenec s kosti', 'rostena s kosti', 'club steak'], ids: ['lombata'],
     it: 'Controfiletto con osso (costata di lombata)', cz: 'Nízký roštěnec s kostí',
     uses: ['Alla griglia', 'In padella'], note: '' },
-  { alias: ['flat iron', 'flatiron', 'plocha plec', 'flat iron steak'], ids: ['spalla'],
+  { alias: ['flat iron', 'flatiron', 'plocha plec', 'flat iron steak', 'steak z plece', 'steak plec', 'plec steak'], ids: ['spalla'],
     it: 'Flat iron (copertina di spalla)', cz: 'Flat iron steak (plec)',
     uses: ['Alla griglia', 'In padella, al sangue'], note: 'Taglio tenero della spalla, da tagliare contro fibra.' },
   { alias: ['falesna svickova', 'falesna'], ids: ['spalla'],

@@ -172,6 +172,16 @@
   }
   const UNIQUE = [...merged.values()].sort((x, y) => y.a.length - x.a.length);
 
+  // radice approssimativa di una parola ceca: toglie la desinenza e la "e" mobile (rostenec/rostence, pupek/pupku)
+  const ENDS = ['ami', 'emi', 'ech', 'ich', 'ych', 'ymi', 'eho', 'emu', 'ovi', 'ou', 'em', 'ho', 'mu', 'ym', 'a', 'e', 'i', 'o', 'u', 'y'];
+  function stem(w) {
+    if (w.length < 4) return w;
+    for (const e of ENDS) if (w.endsWith(e) && w.length - e.length >= 3) { w = w.slice(0, -e.length); break; }
+    return w.replace(/e([cklnr])$/, '$1');
+  }
+  const STEMMED = UNIQUE.map(e => ({ e, s: e.a.split(' ').filter(t => t !== 'z' && t !== 'ze').map(stem).join(' ') }))
+    .sort((x, y) => y.s.length - x.s.length);
+
   function lev(a, b) {
     if (Math.abs(a.length - b.length) > 2) return 9;
     const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
@@ -204,6 +214,17 @@
     for (const a of STRIP) hay = hay.split(' ' + a + ' ').join(' # ');
     pass(UNIQUE.filter(e => !withBone(e)));
     let exact = true;
+    // una voce generica ("steak", "vepřové"…) non basta: cerco anche le forme declinate
+    const onlyGeneric = () => !cuts.size && [...subs].every(i => SPECIAL[i].generic);
+    if (onlyGeneric()) {
+      // 3) forme declinate del ceco (z plece, kyty, roštěnce, svíčkovou…): confronto per radice
+      let sh = ' ' + norm(text).split(' ').filter(t => t !== 'z' && t !== 'ze').map(stem).join(' ') + ' ';
+      for (const a of STRIP) sh = sh.split(' ' + a.split(' ').map(stem).join(' ') + ' ').join(' # ');
+      for (const e of STEMMED) {
+        const k = ' ' + e.s + ' ';
+        if (e.s.length >= 3 && sh.includes(k)) { add(e.e); sh = sh.split(k).join(' # '); }
+      }
+    }
     if (!cuts.size && !subs.size) {
       // 2) tolleranza su errori di battitura/lettura
       exact = false;
